@@ -1,0 +1,44 @@
+{
+  "timestamp": "21:45:51",
+  "scenario": "blind_crossing",
+  "vehicle_a": {
+    "id": "Vehicle A (Haul Truck)",
+    "position": [
+      67.58,
+      49.81
+    ],
+    "speed": 32,
+    "direction": "EAST",
+    "status": "MOVING",
+    "timestamp": 1798388151.6012824,
+    "sig": "19af906197e84c22"
+  },
+  "vehicle_b": {
+    "id": "Vehicle B (Haul Truck)",
+    "position": [
+      49.7,
+      67.55
+    ],
+    "speed": 30,
+    "direction": "NORTH",
+    "status": "MOVING"
+  },
+  "risk": {
+    "distance": 25.19,
+    "risk": "MEDIUM",
+    "warning": "Approaching blind intersection with nearby haul truck.",
+    "recommendation": "Prepare to yield and confirm right-of-way."
+  },
+  "alert": {
+    "level": "WARNING",
+    "message": "Approaching blind intersection with nearby haul truck.",
+    "action": "Prepare to yield and confirm right-of-way."
+  },
+  "performance": {
+    "sent_packets": 286,
+    "received_packets": 281,
+    "packet_delivery": 98.25,
+    "latency_ms": 0.11
+  },
+  "gps_error_m": 0.41
+}
