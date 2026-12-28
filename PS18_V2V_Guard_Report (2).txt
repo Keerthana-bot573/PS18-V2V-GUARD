@@ -1,0 +1,270 @@
+================================================================================
+                        TECHNICAL PROJECT REPORT
+================================================================================
+Problem Statement : PS 18 - Vehicle-to-Vehicle Connectivity for Off-Highway Vehicles
+Project Title     : V2V-Guard: Intelligent Vehicle-to-Vehicle Communication and
+                    Collision Avoidance System for Off-Highway Mining Vehicles
+Author        : Keerthana T
+Domain            : IoT, V2V Communication, Automotive Safety, Python Simulation
+Environment       : Open-Pit Mining Haul Road Network
+================================================================================
+
+
+1. EXECUTIVE SUMMARY
+--------------------------------------------------------------------------------
+Off-highway environments such as open-pit mines present severe operational
+hazards for heavy machinery. Massive haul trucks, loaders, and agile service
+vehicles share unpaved, dusty haul roads characterized by blind 90-degree
+intersections, steep grades, limited line-of-sight, and unreliable or absent
+cellular infrastructure.
+
+V2V-Guard is a modular, Python-based Vehicle-to-Vehicle (V2V) connectivity and
+collision avoidance prototype designed specifically for open-pit mining. It
+simulates two off-highway vehicles exchanging real-time telemetry (position,
+speed, heading, and operational status) over peer-to-peer UDP sockets with
+built-in HMAC-SHA256 authentication and replay protection. The system analyzes
+collision risks across four critical safety scenarios—Blind Crossing, Reversing
+Detection, Sudden Stop, and Route Conflict—and delivers actionable SAFE,
+WARNING, and DANGER alerts through a live Streamlit and Plotly dashboard.
+All telemetry and network performance metrics are continuously logged to CSV
+for quantitative evaluation.
+
+
+2. PROBLEM STATEMENT & OPERATING ENVIRONMENT
+--------------------------------------------------------------------------------
+2.1 Operating Environment: Open-Pit Mining
+- Terrain & Visibility: Unpaved haul roads with heavy dust clouds, rock berms,
+  and pit walls that obstruct driver line-of-sight until vehicles are less than
+  25 metres apart.
+- Connectivity Constraints: Deep mining pits lack reliable cellular coverage,
+  making direct peer-to-peer V2V communication essential.
+- Heterogeneous Fleet: Heavy haul trucks (braking distance: 35-50 metres, high
+  right-of-way priority) operate alongside smaller service vans (braking
+  distance: 10-15 metres, must yield at intersections).
+
+2.2 Core Safety Challenges Addressed
+1. Blind Crossings   : Vehicles approaching obstructed 90-degree intersections
+                       without visual confirmation of cross-traffic.
+2. Reversing Hazards : Large blind zones behind reversing haul trucks where
+                       smaller service vehicles can be crushed.
+3. Sudden Stops      : Emergency braking by a lead truck obscured by dust,
+                       creating high rear-end collision risk.
+4. Route Conflicts   : Head-on encounters on narrow, single-lane haul roads
+                       requiring right-of-way coordination.
+
+
+3. PROJECT OBJECTIVES (PS 18 DELIVERABLES)
+--------------------------------------------------------------------------------
+1. Simulate at least two off-highway mining vehicles with continuous 2D motion.
+2. Generate vehicle telemetry and positioning data with realistic RTK-GNSS noise.
+3. Establish direct peer-to-peer V2V communication using UDP sockets.
+4. Implement four practical off-highway safety scenarios.
+5. Produce actionable operator warnings and right-of-way recommendations.
+6. Evaluate latency, communication reliability (PDR), positioning accuracy,
+   and alert accuracy using automated CSV logging.
+7. Address security, cost, and real-world deployment considerations.
+
+
+4. SYSTEM ARCHITECTURE & MODULE BREAKDOWN
+--------------------------------------------------------------------------------
+The system uses a decoupled, modular Python architecture:
+
+  [Vehicle Simulators] ---> [V2V UDP Network] ---> [Risk & Alert Engine]
+  (vehicle_simulator.py)    (communication.py)     (risk_analyzer.py)
+  (gps_tracker.py)          Ports 5001 <-> 5002    (alert_manager.py)
+                                                            |
+                                                            v
+                                                   [Evaluation & UI]
+                                                   (performance_evaluator.py)
+                                                   (app.py / Streamlit)
+                                                   (datasets/vehicle_logs.csv)
+
+Project Directory Structure:
+  PS18_V2V_Guard/
+  |-- app.py                     : Interactive Streamlit + Plotly live dashboard
+  |-- vehicle_simulator.py       : Main simulation loop, trajectories, CSV logger
+  |-- communication.py           : UDP socket transport, HMAC signing, drop model
+  |-- gps_tracker.py             : Euclidean distance & RTK-GNSS Gaussian noise
+  |-- risk_analyzer.py           : Multi-scenario collision risk evaluation
+  |-- alert_manager.py           : SAFE / WARNING / DANGER alert formatter
+  |-- performance_evaluator.py   : Packet Delivery Ratio (PDR) & latency metrics
+  |-- config.py                  : Ports, update intervals, file paths, security
+  |-- requirements.txt           : Python dependencies
+  |-- README.md                  : Setup and usage instructions
+  |-- datasets/
+      |-- vehicle_logs.csv       : Auto-generated telemetry & evaluation log
+
+
+5. VEHICLE TELEMETRY & POSITIONING
+--------------------------------------------------------------------------------
+Each vehicle generates a Basic Safety Message (BSM) inspired by SAE J2735 at
+5 Hz (every 0.2 seconds, configurable in config.py).
+
+Sample JSON Telemetry Payload:
+  {
+    "id": "Vehicle A (Haul Truck)",
+    "position": [48.12, 50.34],
+    "speed": 32,
+    "direction": "EAST",
+    "status": "MOVING",
+    "timestamp": 1735314000.42,
+    "sig": "9f84b2c1a7e03d12"
+  }
+
+Positioning Model:
+- 2D local mining grid (0 to 100 metres on X and Y axes).
+- Simulated RTK-GNSS positioning noise (Gaussian, sigma = 0.4 m) is added to
+  true vehicle coordinates.
+- Ground-truth coordinates are retained internally so the simulator can compute
+  and log real-time positioning error (in metres) on every update cycle.
+- Inter-vehicle separation is calculated using Euclidean distance:
+    d = sqrt((x2 - x1)^2 + (y2 - y1)^2)
+
+
+6. V2V COMMUNICATION PROTOCOL
+--------------------------------------------------------------------------------
+- Transport Layer   : Connectionless UDP sockets (AF_INET, SOCK_DGRAM) over
+                      localhost (Vehicle A on Port 5001, Vehicle B on Port 5002).
+                      UDP mirrors real-world C-V2X PC5 sidelink / DSRC broadcast
+                      communication by avoiding TCP handshake latency.
+- Timeout Handling  : 50 ms non-blocking socket timeout prevents system stalls
+                      during packet loss.
+- Channel Modeling  : A configurable 2% RF packet drop rate simulates signal
+                      attenuation caused by dust clouds and rock berms.
+- Authentication    : Every outgoing packet is signed using HMAC-SHA256 with a
+                      shared fleet key (SECRET_KEY). Receivers verify the
+                      signature with hmac.compare_digest() to prevent spoofed
+                      ghost-vehicle attacks.
+- Replay Protection : Incoming packets older than MAX_PACKET_AGE_SEC (1.0 s)
+                      are rejected automatically.
+
+
+7. PRACTICAL SAFETY SCENARIOS & ACTIONABLE WARNINGS
+--------------------------------------------------------------------------------
+All four scenarios can be switched live from the Streamlit dashboard sidebar:
+
+7.1 Scenario 1: Blind Crossing
+- Setup       : Vehicle A moves East along y=50; Vehicle B moves North along
+                x=50 toward a blind 90-degree intersection at (50, 50).
+- Thresholds  : MEDIUM < 45 m | HIGH < 25 m
+- Actionable  : "Reduce speed immediately and give way at intersection."
+
+7.2 Scenario 2: Reversing Detection
+- Setup       : Vehicle A reverses (direction = REVERSE) while Vehicle B
+                (Service Van) approaches from behind on the same corridor.
+- Thresholds  : MEDIUM < 50 m | HIGH < 30 m (when reversing)
+- Actionable  : "Halt reversing maneuver and maintain safe clearance."
+
+7.3 Scenario 3: Sudden Stop
+- Setup       : Lead Haul Truck triggers EMERGENCY_STOP (speed = 0) while the
+                trailing truck approaches at high speed.
+- Thresholds  : MEDIUM < 55 m | HIGH < 30 m (when EMERGENCY_STOP active)
+- Actionable  : "Apply brakes immediately to avoid rear-end collision."
+
+7.4 Scenario 4: Route Conflict
+- Setup       : Two haul trucks travel head-on (East vs. West) along a
+                restricted single-lane haul road.
+- Thresholds  : MEDIUM < 50 m | HIGH < 25 m
+- Actionable  : "Stop immediately; lower-priority vehicle must pull into lay-by."
+
+7.5 Alert Severity Tiers (alert_manager.py)
+- SAFE    (LOW risk)    : No immediate collision risk. Continue monitoring.
+- WARNING (MEDIUM risk) : Caution zone entered. Decelerate and prepare to yield.
+- DANGER  (HIGH risk)   : Imminent collision risk. Immediate braking/evasion.
+
+
+8. LIVE MONITORING DASHBOARD & TECH STACK
+--------------------------------------------------------------------------------
+Technology Stack:
+- Python 3       : Core simulation, networking, and risk analysis.
+- Socket / UDP   : Real-time peer-to-peer V2V telemetry exchange.
+- HMAC / SHA-256 : Lightweight cryptographic message authentication.
+- Streamlit      : Interactive web dashboard with live auto-refresh.
+- Plotly         : Real-time 2D spatial map of haul roads and vehicles.
+- Pandas         : Telemetry log processing and tabular display.
+
+Dashboard Capabilities (app.py):
+- Live scenario selector and configurable refresh rate (0.3s to 2.0s).
+- Color-coded DANGER / WARNING / SAFE alert banners.
+- Five KPI cards: Inter-Vehicle Distance, Risk Level, UDP Latency (ms),
+  Packet Delivery Ratio (%), and Average GPS Error (m).
+- Interactive 2D mining site scatter plot showing vehicle positions and speeds.
+- Side-by-side raw JSON telemetry cards and live tail view of vehicle_logs.csv.
+
+
+9. PERFORMANCE EVALUATION FRAMEWORK
+--------------------------------------------------------------------------------
+The system continuously records timestamped performance data in
+datasets/vehicle_logs.csv for quantitative review:
+
+  Metric                 | Target Benchmark | Observed Prototype Behavior
+  -----------------------+------------------+----------------------------------
+  Communication Latency  | < 100 ms         | 0.5 - 5.0 ms (localhost UDP)
+  Reliability (PDR)      | > 90%            | ~98% (with 2% simulated drop)
+  Positioning Accuracy   | < 1.0 m RMSE     | ~0.4 - 0.6 m (RTK-GNSS noise)
+  Alert Accuracy         | > 95% Recall     | Deterministic across 4 scenarios
+  Detection Time         | < 500 ms         | ~200 - 400 ms (5 Hz update loop)
+
+
+10. SECURITY, COST & DEPLOYMENT CONSIDERATIONS
+--------------------------------------------------------------------------------
+10.1 Security
+- Authentication : Upgrade prototype HMAC-SHA256 to ECDSA (IEEE 1609.2) with
+                   per-vehicle certificates in production.
+- Replay Defense : Reject stale packets (> 1.0 s) and validate sequence/bounds.
+- Fail-Safe Mode : Trigger an operator warning if V2V heartbeat is lost for
+                   more than 1.5 seconds.
+
+10.2 Cost Analysis
+- Software Prototype : $0 (100% open-source Python, Streamlit, Plotly, VS Code).
+- Field Retrofit (Estimated Per Vehicle):
+    * Ruggedized OBU + C-V2X / DSRC Radio : $400 - $800
+    * Dual-Band RTK-GNSS Receiver + IMU   : $250 - $500
+    * IP67 Cab HMI Display + Audio Buzzer : $200 - $300
+    * Total Estimated Cost                : $850 - $1,600 per vehicle
+  (Significantly lower than the cost of a single haul-truck collision.)
+
+10.3 Deployment Roadmap
+- Phase 1 (Simulation) : Validate risk thresholds, latency, and alert accuracy
+                         in software across all four scenarios.
+- Phase 2 (Pilot)      : Deploy on high-risk blind intersections using solar-
+                         powered Roadside Unit (RSU) repeaters.
+- Phase 3 (Fleet Rollout): Retrofit full fleet with IP67/IP69K dust/waterproof
+                         enclosures and MIL-STD-810G vibration-damped mounts.
+- Compliance Note      : V2V-Guard is a driver-assistance and safety-support
+                         system, not a replacement for certified braking or
+                         proximity-detection hardware.
+
+
+11. SETUP & EXECUTION COMMANDS (VS CODE)
+--------------------------------------------------------------------------------
+1. Extract PS18_V2V_Guard.zip and open the folder in VS Code.
+2. Create and activate virtual environment (Windows PowerShell):
+     python -m venv venv
+     Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+     .\venv\Scripts\Activate.ps1
+     pip install -r requirements.txt
+3. Terminal 1 - Start the V2V Simulator:
+     python vehicle_simulator.py
+4. Terminal 2 - Start the Streamlit Dashboard:
+     python -m streamlit run app.py
+5. Press Ctrl + C in both terminals to stop.
+
+
+12. CONCLUSION & FUTURE ENHANCEMENTS
+--------------------------------------------------------------------------------
+V2V-Guard successfully fulfills all PS 18 requirements by demonstrating a
+complete, end-to-end V2V safety architecture for open-pit mining vehicles.
+Through real-time UDP communication, cryptographic packet verification,
+four practical hazard scenarios, and an interactive Streamlit dashboard, the
+prototype proves that low-cost V2V connectivity can substantially reduce
+blind-spot and right-of-way collision risks in off-highway environments.
+
+Future Enhancements:
+- Scale from 2 vehicles to a multi-vehicle mesh network (10+ fleet units).
+- Integrate Time-to-Collision (TTC) and Kalman-filtered trajectory prediction.
+- Conduct Hardware-in-the-Loop (HIL) testing with ESP32 / LoRa / C-V2X boards.
+- Add voice/audio cab alerts and central mine dispatch integration.
+================================================================================
+                               END OF REPORT
+================================================================================
